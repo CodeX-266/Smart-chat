@@ -708,6 +708,33 @@ html, body {
 .log-entry.encrypted { border-left-color: var(--emerald); }
 .log-entry.plain     { border-left-color: var(--amber); }
 .log-entry.rto       { border-left-color: var(--red); }
+.log-entry.video     { 
+  border-left-color: #a78bfa; 
+  background: rgba(167,139,250, 0.05);
+  position: relative;
+}
+.log-entry.video .log-val.indigo { color: #c084fc; }
+
+.log-entry.video::before {
+  content: "LIVE";
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  font-size: 8px;
+  font-weight: 800;
+  color: #fff;
+  background: #a78bfa;
+  padding: 1px 4px;
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+  animation: pulse-glow 1.5s infinite;
+}
+
+@keyframes pulse-glow {
+  0% { opacity: 0.6; box-shadow: 0 0 0px rgba(167,139,250,0); }
+  50% { opacity: 1; box-shadow: 0 0 8px rgba(167,139,250,0.5); }
+  100% { opacity: 0.6; box-shadow: 0 0 0px rgba(167,139,250,0); }
+}
 
 @keyframes logIn { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
 

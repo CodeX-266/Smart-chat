@@ -60,6 +60,13 @@
   const rtcConfig = {
     iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
   };
+  
+  let statsInterval = null;
+  let prevStats = {
+    timestamp: 0,
+    packets: 0,
+    bytes: 0
+  };
 
   // ── Chat State ─────────────────────────────────────────
   const chatHistory = { "general": [] };
@@ -315,6 +322,7 @@
     let cls = "log-entry";
     if (log.packet_lost) cls += " rto";
     else if (log.encrypted) cls += " encrypted";
+    else if (log.type === "VIDEO") cls += " video";
     else cls += " plain";
 
     const secLabel  = log.encrypted  ? `<span class="log-val green">🔐 AES</span>` : `<span class="log-val amber">🔓 OPEN</span>`;
@@ -348,6 +356,7 @@
       </div>
       ${lostLabel}
       ${congLabel}
+      ${log.jitter ? `<div class="log-row"><span class="log-key">Jitter</span><span class="log-val purple">${log.jitter}ms</span></div>` : ""}
       ${cipherRow}
     `;
 
@@ -605,10 +614,53 @@
         socket.emit("ice_candidate", { to: targetUser, candidate: event.candidate });
       }
     };
+
+    // Start Real-Time Monitoring
+    if (statsInterval) clearInterval(statsInterval);
+    prevStats = { timestamp: Date.now(), packets: 0, bytes: 0 };
+    statsInterval = setInterval(() => pollWebRTCStats(targetUser), 2000);
+  }
+
+  async function pollWebRTCStats(targetUser) {
+    if (!peerConnection || !callActive) return;
+    
+    try {
+      const stats = await peerConnection.getStats();
+      let inbound = null;
+      let remoteCandidate = null;
+
+      stats.forEach(report => {
+          if (report.type === "inbound-rtp" && report.kind === "video") inbound = report;
+          if (report.type === "remote-candidate-pair") remoteCandidate = report;
+      });
+
+      if (inbound) {
+          const now = Date.now();
+          const dt = (now - prevStats.timestamp) / 1000;
+          const packets = (inbound.packetsReceived - prevStats.packets);
+          const bytes = (inbound.bytesReceived - prevStats.bytes);
+          const bitrate = ((bytes * 8) / (dt * 1024)).toFixed(1); // Kbps
+          
+          appendLog({
+              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+              direction: "←",
+              sender: targetUser,
+              type: "VIDEO",
+              size: bytes,
+              latency: remoteCandidate ? Math.round(remoteCandidate.currentRoundTripTime * 500) : 0, // RTT in ms
+              jitter: Math.round(inbound.jitter * 1000), // ms
+              encrypted: true,
+              ciphertext_preview: `Real-time P2P: ${bitrate} Kbps | ${packets} pkts`
+          });
+
+          prevStats = { timestamp: now, packets: inbound.packetsReceived, bytes: inbound.bytesReceived };
+      }
+    } catch (e) { console.error("Stats error", e); }
   }
 
   function closeVideoCall() {
     callActive = false;
+    if (statsInterval) { clearInterval(statsInterval); statsInterval = null; }
     videoOverlay.classList.add("hidden");
     incomingCallModal.classList.add("hidden");
     
